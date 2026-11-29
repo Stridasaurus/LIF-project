@@ -28,7 +28,8 @@ jobs:
         run: pytest lif_core/tests web-app/backend/tests -q
 
   frontend:
-    runs-on: ubuntu-latest
+    # ubuntu-latest is 26.04, which Playwright 1.56 cannot install Chromium on.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: web-app/frontend
