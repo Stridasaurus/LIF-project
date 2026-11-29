@@ -1,93 +1,110 @@
 # Leaky Integrate-and-Fire Neuron Simulator
-*Author: Strider Settgast* 
-#### A Python simulation of a leaky integrate-and-fire (LIF) neuron model, implemented as a final project for CSE1505 – Intro to Programming (Python), Fall 2025.
+*Author: Strider Settgast*
 
-> **From class project to web app.** This began as my final project for CSE1505: a single Python notebook you ran in Jupyter and drove with text prompts. It has since grown into an interactive **web app** that runs right in the browser — the original simulation logic was extracted into a reusable engine ([`lif_core/`](lif_core)) and wrapped in a small web frontend (and an optional FastAPI backend). The original notebook is preserved here, unchanged, for posterity.
->
-> **▶ Try it live:** **https://stridasaurus.github.io/LIF-project/**
+I wrote this as my final project for CSE1505 – Intro to Programming (Python), Fall 2025. It integrates a leaky integrate-and-fire (LIF) neuron and plots the voltage, the input, and the spikes. The course notebook is still in the repo, unchanged. I later pulled the same update rule into a small Python engine and a browser app so the model can be run without Jupyter.
 
-## Overview
+**Status: completed course project and working demo.** The Fall 2025 submission is finished (the notebook header is dated 11-17-25). The simulator described here is what the public site runs. Engine version 0.1.0. Other single-cell models and a network layer are named in the source as possible additions; they are not built. This repository has no dataset, no fit to recordings, and no manuscript.
 
-The LIF model treats a neuron as an RC electrical circuit. Input current causes charge to accumulate across the cell membrane; when the membrane potential crosses a threshold, the neuron "fires" (an action potential) and resets. This simulator lets you configure all neuron parameters as arbitrary functions of time and visualizes the results.
+**Try it:** [https://stridasaurus.github.io/LIF-project/](https://stridasaurus.github.io/LIF-project/) — the calculation runs in the browser.
 
-The membrane potential is governed by:
+## The problem
+
+A neuron's membrane behaves, at the simplest level, like a capacitor with a leak. Injected current charges it; the leak pulls the voltage back toward rest. If the voltage reaches a threshold, the cell emits a spike and the voltage is reset. The LIF model keeps only that skeleton. The page on the demo site attributes the idea to Louis Lapicque (1907). Textbook treatments of the same equation are the Gerstner references at the bottom.
+
+The question this project actually answers is a modeling one. Given a current, a threshold, and a resistance, each allowed to depend on time, what voltage trace and spike times does this equation produce? And how do three standard extras change that output: a refractory period, a threshold that jumps up after each spike, and a brief synaptic pulse? It does not estimate parameters from data, and it does not test the model against recorded spike trains.
+
+## How the simulation works
+
+Membrane voltage `V` (mV) follows
 
 ```
-τ_m × (dV/dt) = -(V - V_rest) + R(t) × I(t)
+τ_m · dV/dt = −(V − V_rest) + R(t) · I(t)
 ```
 
-integrated numerically via the Euler method.
+`I` is in nA and `R` is in MΩ, so `R·I` is in mV. The defaults are τ_m = 10 ms, V_rest = −70 mV, V_reset = −75 mV, V_thr = −55 mV, R = 10 MΩ, and I = 1.5 nA. Time is advanced with a fixed forward-Euler step, dt = 0.1 ms. There is no step-size study in the repo.
 
-## Features
+Each step evaluates `I(t)`, `V_thr(t)`, and `R(t)`, then applies the threshold test *before* the Euler update. That order is the one in the course notebook. If `V` is at or above threshold, the time is stored as a spike time, `V` is set to `V_reset`, and the Euler step still moves the voltage once from that reset value. The sample drawn on the plot is the value after that step.
 
-- Configurable neuron parameters as functions of time (`t`, `math`, `np` supported)
-- Spike detection and automatic membrane potential reset
-- Plots of membrane potential, input current, spike threshold, and resistance over time
-- Spike time reporting
+Three additions sit on the same loop. The course notebook has none of them.
+
+- **Absolute refractory period**, default 2 ms. After a spike the cell cannot fire again until `t_ref` has elapsed. Voltage keeps integrating during that interval; it is not held fixed.
+- **Adaptive threshold**, off unless you enable it. Each spike adds `delta_thr` (default 5 mV) to the threshold. The added part decays as dθ/dt = −θ / τ_adapt, with τ_adapt = 100 ms by default, using the same Euler step.
+- **Synaptic pulses.** Presynaptic times you type in add an alpha-shaped current on top of `I(t)`, with peak `syn_weight` (default 1 nA) at one time constant `syn_tau` (default 5 ms) after each pulse. With no times entered, the extra current is zero.
+
+`I(t)`, `V_thr(t)`, and `R(t)` are expressions in `t`, in milliseconds. The browser accepts `math.*` and a small set of `np.*` helpers (`sin`, `where`, and similar). The Python engine allows arithmetic, comparisons, `math`, `np`, and a Python conditional, and it rejects imports, attribute walks such as `np.random`, and non-numeric constants. A Python `if/else` expression runs in the engine and is invalid in the browser; the page asks for `np.where(t > 50, 2.5, 0)` instead.
+
+The public site is a JavaScript port of this loop, so it needs no server. The same rule is importable as `lif_core`, and an optional FastAPI backend exposes it over HTTP. From a finished run the page can also draw an F–I curve (firing rate against a constant current), a histogram of inter-spike intervals with their coefficient of variation, and a phase portrait of `V` against `dV/dt`.
+
+The course notebook's figure has three panels: voltage with the threshold, current, and the threshold again. The browser's third panel is resistance.
+
+## What the current code shows
+
+These are properties of this implementation. They are checked by the tests under [`lif_core/tests/test_lif_core.py`](lif_core/tests/test_lif_core.py). They are not measurements from a cell.
+
+**The default current puts the steady state on the threshold, and the run does not spike.** With the defaults, V = V_rest + R·I = −70 + 10 × 1.5 = −55 mV, which is `V_thr`. A 200 ms run records no spikes. The notebook prompt calls this default "at rheobase." For constant `R` and `V_thr`, the current that places the steady state on threshold is I = (V_thr − V_rest) / R = 1.5 nA. At that current the voltage approaches threshold and the spike list stays empty. A constant current above it produces a regular train. With I = 2 nA and the other defaults, a 200 ms run of the Python engine returns 12 spikes: the first at 13.8 ms, then every 16.1 ms. The default 2 ms refractory period leaves that train unchanged, because 16.1 ms is already longer than 2 ms. The refractory term does cap the count when the uncapped interval would be shorter than `t_ref`; the tests check that the number of spikes cannot exceed the run length divided by `t_ref`.
+
+**The F–I marker is the midpoint of a coarse bracket.** The curve is built by resimulating at each current from 0 to 5 nA (50 steps, 500 ms each) and counting spikes. Rate is zero on the tested range 0–0.5 nA and positive on 2–4 nA. The dashed line is drawn halfway between the last silent sample and the first sample that fired. On that default sweep the line falls at 1.48 nA. The steady-state formula above gives 1.5 nA. The gap is the sweep step, about 0.1 nA.
+
+**Raising the threshold after each spike reduces the spike count.** With adaptation on (+5 mV per spike, 50 ms decay) and I = 2.5 nA, a 500 ms run fires less often than the same run with adaptation off. That comparison is what the test checks. The jump and the time constant are chosen values, not a fit.
+
+**A synaptic pulse can drive a spike by itself.** With injected current held at 0, one alpha pulse of peak 5 nA and τ = 5 ms at t = 50 ms produces at least one spike. That is the case the test uses. The form on the website defaults to a 1 nA peak, which is a different input.
+
+The demo menu also fills in a few example inputs: a constant 2 nA; a step `np.where(t > 50, 2.5, 0.0)`; an oscillation near 8 Hz, `1.5 + 1.3 * math.sin(2 * math.pi * t / 125)`; one near 40 Hz, `1.5 + 0.9 * math.sin(2 * math.pi * t / 25)`; a ramp `t/80`; and a varying resistance `8 + 4 * math.sin(t / 30)`. The menu labels them with familiar neuroscience names (theta, gamma, a high-conductance state). Those names describe the shape of the input. The repo does not fit them to a recording.
+
+The About text on the website says that LIF models reproduce firing statistics of real neurons closely. This repository does not test that statement.
+
+## Materials in this repo
+
+| What | Where |
+| --- | --- |
+| Live demo | https://stridasaurus.github.io/LIF-project/ |
+| Course notebook, kept as submitted | [web-app/notebook/LIF Model.ipynb](web-app/notebook/LIF%20Model.ipynb) |
+| How to open that notebook | [web-app/notebook/README.md](web-app/notebook/README.md) |
+| Python engine | [lif_core/](lif_core/README.md) |
+| Browser app and optional API | [web-app/README.md](web-app/README.md) |
+| Checks on the behavior above | [lif_core/tests/test_lif_core.py](lif_core/tests/test_lif_core.py), [web-app/backend/tests/test_api.py](web-app/backend/tests/test_api.py) |
+
+There is no separate report, saved figure, or data file. Plots appear when the notebook or the demo is run. Source on GitHub: [https://github.com/Stridasaurus/LIF-project](https://github.com/Stridasaurus/LIF-project).
 
 ## Parameters
 
-| Parameter | Default | Description |
-|-----------|---------|-------------|
-| `V_rest`  | -70.0 mV | Resting membrane potential |
-| `V_reset` | -75.0 mV | Post-spike reset potential |
-| `tau_m`   | 10.0 ms  | Membrane time constant |
-| `dt`      | 0.1 ms   | Simulation time step |
-| `I(t)`    | 1.5 nA   | Input current (function of time) |
-| `V_thr(t)`| -55.0 mV | Spike threshold (function of time) |
-| `R(t)`    | 10.0 MΩ  | Membrane resistance (function of time) |
+| Parameter | Default | Role |
+| --- | --- | --- |
+| `V_rest` | −70 mV | Resting potential |
+| `V_reset` | −75 mV | Voltage written at a spike, before the Euler step |
+| `tau_m` | 10 ms | Membrane time constant |
+| `dt` | 0.1 ms | Forward-Euler step |
+| `I(t)` | 1.5 nA | Input current |
+| `V_thr(t)` | −55 mV | Spike threshold |
+| `R(t)` | 10 MΩ | Membrane resistance |
+| `t_ref` | 2 ms | Absolute refractory period (absent from the notebook) |
+| `delta_thr`, `tau_adapt` | 5 mV, 100 ms | Adaptive threshold; used only when adaptation is enabled |
+| `syn_weight`, `syn_tau` | 1 nA, 5 ms | Alpha-shaped synaptic current; zero until presynaptic times are set |
 
-## Usage
+## Running it
 
-Run the notebook or script and enter parameter functions when prompted. Leave a field blank to use the default constant value.
-
-```
-=== Leaky Integrate and Fire Neuron Simulator ===
-Enter functions using t (time), math.*, np.*
-Leave blank to use constant default values (default at rheobase)
-
-Enter I(t) (nA) [default: 1.5]:
-Enter V_thr(t) (mV) [default: -55]:
-Enter R(t) (MΩ) [default: 10]:
-```
-
-**Example inputs:**
-
-```python
-I(t):     2*np.sin(t)**2       # Oscillating current
-V_thr(t): -55+np.sin(t)        # Time-varying threshold
-R(t):     10*np.sin(t)         # Time-varying resistance
-
-# Conditional logic is also supported:
-I(t):     1.5*np.random.normal()**2 if t > 100 else 1.5*np.random.normal()**2
-```
-
-## Project Structure
-
-```
-lif_core/           # Reusable simulation engine extracted from the notebook
-web-app/
-├── notebook/       # The original class-project notebook (preserved, unchanged)
-│   └── LIF Model.ipynb
-├── backend/        # FastAPI REST API (optional "backend mode")
-└── frontend/       # Browser app (Plotly); runs the simulation client-side
-README.md
-```
-
-The two ways to run it:
-
-- **Notebook (the original):** open `web-app/notebook/LIF Model.ipynb` in Jupyter — see [CLAUDE.md](CLAUDE.md) for the conda setup.
-- **Web app:** use the [live site](https://stridasaurus.github.io/LIF-project/), or run it locally — see [web-app/README.md](web-app/README.md).
-
-## Dependencies
-
-**Notebook:** Python 3.11+, NumPy, Matplotlib.
+**Browser.** Open the live site, or serve the frontend locally:
 
 ```bash
-pip install numpy matplotlib
+cd web-app/frontend && python3 -m http.server 8000
 ```
 
-**Web app:** see [web-app/README.md](web-app/README.md) — the hosted site needs nothing (it runs in your browser); the optional backend uses FastAPI.
+Setup for the optional API is in [web-app/README.md](web-app/README.md).
+
+**Notebook.** Open `web-app/notebook/LIF Model.ipynb` in Jupyter on the `sandbox-env` kernel. It asks for `I(t)`, `V_thr(t)`, and `R(t)`; a blank line keeps the constant default. Those strings are evaluated with ordinary Python `eval`, which accepts more than the web app does. Setup notes are in [web-app/notebook/README.md](web-app/notebook/README.md).
+
+**Engine.**
+
+```python
+from lif_core import LIFNeuron
+
+neuron = LIFNeuron()
+neuron.set_parameter_function("I", "1.5 + math.sin(t / 10)")
+result = neuron.simulate(simulation_time=200)
+print(len(result.spike_times), "spikes")
+```
+
+Expressions the engine accepts include `2*np.sin(t)**2`, `-55 + np.sin(t)`, and `np.where(t > 50, 2.5, 0.0)`.
 
 ## References
 
@@ -96,3 +113,5 @@ pip install numpy matplotlib
 - [NumPy Documentation](https://numpy.org/doc/)
 - [Matplotlib Documentation](https://matplotlib.org/stable/index.html)
 - [Neuroscience Online – UT Houston](https://nba.uth.tmc.edu/neuroscience)
+
+Released under the GNU GPL v3. See [LICENSE](LICENSE).
