@@ -32,7 +32,6 @@ const PRESETS = [
 
 const form         = document.getElementById("sim-form");
 const runBtn       = document.getElementById("run-btn");
-const fiBtn        = document.getElementById("fi-btn");
 const resetBtn     = document.getElementById("reset-btn");
 const presetEl     = document.getElementById("preset");
 const presetDescEl = document.getElementById("preset-desc");
@@ -50,6 +49,9 @@ const TABS = {
 };
 
 let defaults = null;
+let activeTab = "sim";
+let lastRunPayload = null;
+let fiDirty = true;
 
 function showError(message) {
   errorBanner.textContent = message;
@@ -151,6 +153,7 @@ function renderSpikes(result) {
 }
 
 function showTab(name) {
+  activeTab = name;
   Object.entries(TABS).forEach(([key, { btn, div, about }]) => {
     const active = key === name;
     if (btn) btn.classList.toggle("active", active);
@@ -171,12 +174,14 @@ async function onSubmit(event) {
     const result  = await runSimulation(payload);
     const dt      = result.time.length > 1 ? result.time[1] - result.time[0] : 0.1;
 
-    showTab("sim");
+    lastRunPayload = payload;
+    fiDirty = true;
     renderPlot(result);
     renderSpikes(result);
     animateNeuron(result.spike_times);
     renderISIHistogram(result.spike_times);
     renderPhasePortrait(result.voltage, dt);
+    if (activeTab === "fi") await refreshFICurve();
   } catch (err) {
     showError(err.message || "Something went wrong.");
   } finally {
@@ -185,26 +190,20 @@ async function onSubmit(event) {
   }
 }
 
-async function onFICurve() {
-  clearError();
-  fiBtn.disabled = true;
-  fiBtn.textContent = "Computing…";
-
+async function refreshFICurve() {
+  if (!defaults || !fiDirty) return;
   try {
     const data = await runFICurve({
-      ...buildPayload(),
+      ...(lastRunPayload ?? buildPayload()),
       fi_I_min:    0.0,
       fi_I_max:    5.0,
       fi_steps:    50,
       fi_sim_time: 500,
     });
-    showTab("fi");
     renderFICurve(data);
+    fiDirty = false;
   } catch (err) {
     showError(err.message || "F-I curve failed.");
-  } finally {
-    fiBtn.disabled = false;
-    fiBtn.textContent = "F–I Curve";
   }
 }
 
@@ -222,11 +221,16 @@ async function init() {
 }
 
 form.addEventListener("submit", onSubmit);
-fiBtn.addEventListener("click", onFICurve);
 resetBtn.addEventListener("click", () => { clearError(); applyDefaults(); });
 
 Object.entries(TABS).forEach(([name, { btn }]) => {
-  if (btn) btn.addEventListener("click", () => showTab(name));
+  if (btn) btn.addEventListener("click", () => {
+    showTab(name);
+    if (name === "fi" && fiDirty) {
+      clearError();
+      void refreshFICurve();
+    }
+  });
 });
 
 if (presetEl) presetEl.addEventListener("change", () => applyPreset(presetEl.value));
