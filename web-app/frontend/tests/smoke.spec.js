@@ -12,8 +12,9 @@ test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => {
     window.__plotCalls = [];
     window.Plotly = {
-      react: (id, data, layout) => window.__plotCalls.push({ id, n: (data || []).length }),
+      react: (id, data, layout) => window.__plotCalls.push({ id, n: (data || []).length, lastRate: id === "fi-plot" ? data[1].y.at(-1) : null }),
       newPlot: (id, data, layout) => window.__plotCalls.push({ id, n: (data || []).length }),
+      Plots: { resize: (el) => window.__plotCalls.push({ id: el.id, resize: true }) },
     };
   });
   const errors = [];
@@ -82,4 +83,37 @@ test("an invalid expression surfaces an error banner", async ({ page }) => {
   await page.fill("#I", "1.5 +");
   await page.click("#run-btn");
   await expect(page.locator("#error-banner")).toBeVisible();
+});
+
+test("F–I Curve draws on first visit and Run refreshes it without switching tabs", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "F–I Curve", exact: true })).toHaveCount(1);
+  await page.click("#tab-fi");
+  const fiCalls = () => page.evaluate(() => window.__plotCalls.filter((call) => call.id === "fi-plot"));
+  await expect.poll(fiCalls).toHaveLength(1);
+  expect((await fiCalls())[0].n).toBeGreaterThan(0);
+  const initialRate = (await fiCalls())[0].lastRate;
+  await page.selectOption("#preset", "tonic");
+  await page.click("#run-btn");
+  await expect(page.locator("#tab-fi")).toHaveClass(/active/);
+  await expect(page.locator("#about-fi")).toBeVisible();
+  await expect(page.locator("#spike-summary")).toHaveText("Total spikes: 12");
+  await expect.poll(fiCalls).toHaveLength(2);
+  await page.fill("#R", "20");
+  await page.click("#run-btn");
+  await expect.poll(fiCalls).toHaveLength(3);
+  expect((await fiCalls())[2].lastRate).toBeGreaterThan(initialRate);
+  await expect(page.locator("#error-banner")).toBeHidden();
+  expect(page.__errors).toEqual([]);
+});
+
+test("showing a tab resizes a chart that was drawn while hidden", async ({ page }) => {
+  await page.selectOption("#preset", "tonic");
+  await page.click("#run-btn");
+  await expect(page.locator("#spike-summary")).toHaveText("Total spikes: 12");
+  // The stub does not attach data, so mark the hidden ISI panel as drawn.
+  await page.evaluate(() => { document.getElementById("isi-plot").data = [{}]; });
+  await page.click("#tab-isi");
+  const resizes = await page.evaluate(() => window.__plotCalls.filter((c) => c.resize).map((c) => c.id));
+  expect(resizes).toEqual(["isi-plot"]);
+  expect(page.__errors).toEqual([]);
 });
