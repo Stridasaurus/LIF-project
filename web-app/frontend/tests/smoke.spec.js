@@ -14,6 +14,7 @@ test.beforeEach(async ({ page }) => {
     window.Plotly = {
       react: (id, data, layout) => window.__plotCalls.push({ id, n: (data || []).length, lastRate: id === "fi-plot" ? data[1].y.at(-1) : null }),
       newPlot: (id, data, layout) => window.__plotCalls.push({ id, n: (data || []).length }),
+      Plots: { resize: (el) => window.__plotCalls.push({ id: el.id, resize: true }) },
     };
   });
   const errors = [];
@@ -102,5 +103,17 @@ test("F–I Curve draws on first visit and Run refreshes it without switching ta
   await expect.poll(fiCalls).toHaveLength(3);
   expect((await fiCalls())[2].lastRate).toBeGreaterThan(initialRate);
   await expect(page.locator("#error-banner")).toBeHidden();
+  expect(page.__errors).toEqual([]);
+});
+
+test("showing a tab resizes a chart that was drawn while hidden", async ({ page }) => {
+  await page.selectOption("#preset", "tonic");
+  await page.click("#run-btn");
+  await expect(page.locator("#spike-summary")).toHaveText("Total spikes: 12");
+  // The stub does not attach data, so mark the hidden ISI panel as drawn.
+  await page.evaluate(() => { document.getElementById("isi-plot").data = [{}]; });
+  await page.click("#tab-isi");
+  const resizes = await page.evaluate(() => window.__plotCalls.filter((c) => c.resize).map((c) => c.id));
+  expect(resizes).toEqual(["isi-plot"]);
   expect(page.__errors).toEqual([]);
 });

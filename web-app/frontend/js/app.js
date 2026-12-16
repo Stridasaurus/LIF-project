@@ -161,6 +161,12 @@ function showTab(name) {
     // Swap the About section to match the visualisation on screen.
     if (about) about.hidden = !active;
   });
+  // A Plotly chart drawn while its panel was hidden keeps its default 700 px
+  // width. Resize it to the panel now that the panel is visible.
+  const shown = TABS[name] && TABS[name].div;
+  if (shown && shown.data && window.Plotly && Plotly.Plots && Plotly.Plots.resize) {
+    Plotly.Plots.resize(shown);
+  }
 }
 
 async function onSubmit(event) {
