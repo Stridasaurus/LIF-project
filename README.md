@@ -91,7 +91,7 @@ cd web-app/frontend && python3 -m http.server 8000
 
 Setup for the optional API is in [web-app/README.md](web-app/README.md).
 
-**Notebook.** Open `web-app/notebook/LIF Model.ipynb` in Jupyter on the `sandbox-env` kernel. It asks for `I(t)`, `V_thr(t)`, and `R(t)`; a blank line keeps the constant default. Those strings are evaluated with ordinary Python `eval`, which accepts more than the web app does. Setup notes are in [web-app/notebook/README.md](web-app/notebook/README.md).
+**Notebook.** Open `web-app/notebook/LIF Model.ipynb` with the environment `uv sync` makes. It asks for `I(t)`, `V_thr(t)`, and `R(t)`; a blank line keeps the constant default. Those strings are evaluated with ordinary Python `eval`, which accepts more than the web app does. Setup notes are in [web-app/notebook/README.md](web-app/notebook/README.md).
 
 **Engine.**
 
