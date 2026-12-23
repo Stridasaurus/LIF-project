@@ -6,12 +6,13 @@ It is preserved here unchanged. The simulation logic has since been extracted in
 
 ## Running the notebook
 
+From the project's main folder, with [uv](https://docs.astral.sh/uv/) installed:
+
 ```bash
-conda activate base
-jupyter notebook "LIF Model.ipynb"
+uv run --with jupyterlab jupyter lab "web-app/notebook/LIF Model.ipynb"
 ```
 
-Select the `sandbox-env` kernel from the kernel dropdown. See the [root CLAUDE.md](../../CLAUDE.md) for first-time conda setup.
+In VS Code, run `uv sync` once, open the notebook and pick `.venv` as the kernel.
 
 ## What it does
 

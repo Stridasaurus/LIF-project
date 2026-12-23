@@ -1,8 +1,4 @@
-# Backend (FastAPI) dependencies.
-#
-# Install into a DEDICATED virtualenv (web-app/backend/.venv), NOT the conda
-# `sandbox-env`: the repo's .githooks/pre-commit regenerates environment.yml from
-# sandbox-env, so installing these there would fold web deps into the notebook env.
+# Backend (FastAPI) dependencies, for installing with pip. On your own computer use `uv sync`.
 
 fastapi>=0.110
 uvicorn[standard]>=0.29

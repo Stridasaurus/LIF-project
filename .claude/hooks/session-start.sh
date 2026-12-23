@@ -3,8 +3,7 @@
 #
 # Installs the web-app's Python dependencies (the lif_core engine + FastAPI/test
 # deps) into a dedicated venv so that `pytest` and `uvicorn` work in remote
-# sessions. Kept out of the conda `sandbox-env` on purpose: the .githooks/pre-commit
-# regenerates environment.yml from sandbox-env, and we don't want web deps there.
+# sessions. On your own computer use `uv sync` instead.
 set -euo pipefail
 
 # Only run in Claude Code on the web (remote) sessions.

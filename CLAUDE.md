@@ -4,24 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Environment
 
-Jupyter is installed in the `base` conda env. Project dependencies (numpy, matplotlib) live in `sandbox-env`, which is registered as a Jupyter kernel.
-
-To launch Jupyter:
-
-```bash
-conda activate base
-jupyter notebook "web-app/notebook/LIF Model.ipynb"
-```
-
-Then select the `sandbox-env` kernel from the kernel dropdown in the Jupyter UI.
-
-### First-time setup on a new machine
+`uv sync` makes `.venv` from `uv.lock`, on any computer. It holds the engine, the
+notebook's packages and the web app's. `uv run ...` uses it, and VS Code offers it as
+the notebook's kernel. JupyterLab comes from outside the project:
 
 ```bash
-conda env create -f environment.yml        # recreates sandbox-env
-conda run -n sandbox-env python -m ipykernel install --user --name=sandbox-env --display-name="sandbox-env"
-git config core.hooksPath .githooks        # activates the pre-commit hook
-chmod +x .githooks/pre-commit
+uv run --with jupyterlab jupyter lab "web-app/notebook/LIF Model.ipynb"
 ```
 
 ## Running the Simulation

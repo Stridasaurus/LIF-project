@@ -49,24 +49,11 @@ cd web-app/frontend && python3 -m http.server 8000   # then open http://localhos
 
 ## Run the backend (optional, for backend mode)
 
-> Use a **dedicated virtualenv** for the backend — *not* the conda `sandbox-env`.
-> The repo's `.githooks/pre-commit` regenerates `environment.yml` from
-> `sandbox-env`, so installing FastAPI there would leak web deps into the
-> notebook environment.
+With [uv](https://docs.astral.sh/uv/) installed, from the repo root:
 
 ```bash
-# from the repo root
-python -m venv web-app/backend/.venv
-source web-app/backend/.venv/bin/activate      # Windows: web-app\backend\.venv\Scripts\activate
-
-cd web-app/backend
-pip install -r requirements.txt                # also installs -e ../../lif_core
-uvicorn app.main:app --reload --port 8000
+uv run uvicorn app.main:app --app-dir web-app/backend --reload --port 8000
 ```
-
-> Run `pip install` from `web-app/backend` so the `-e ../../lif_core` editable
-> path (which pip resolves relative to the current directory) points at the
-> repo-root engine package.
 
 Open <http://localhost:8000>. The frontend is served by the same process, so
 there is no separate server and no CORS setup. Interactive API docs live at
@@ -93,12 +80,7 @@ plot the membrane potential, threshold, spike markers, and input current.
 ## Tests
 
 ```bash
-# engine
-pip install -e lif_core[test]
-pytest lif_core/tests
-
-# backend (from web-app/backend, with deps installed)
-pytest tests
+uv run pytest lif_core/tests web-app/backend/tests
 ```
 
 ## API
